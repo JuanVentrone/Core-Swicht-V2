@@ -24,7 +24,6 @@ class VoltageProtectionSettings:
 @dataclass(frozen=True)
 class ModbusSettings:
     port: str = "/dev/ttyUSB0"
-    slave_address: int = 1
     baudrate: int = 9600
     bytesize: int = 8
     stopbits: int = 1

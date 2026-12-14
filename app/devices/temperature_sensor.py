@@ -6,7 +6,7 @@ import time
 from dataclasses import dataclass
 from datetime import datetime, timezone
 
-import minimalmodbus
+from pymodbus.client import ModbusSerialClient
 
 from app.config import TemperatureChannelConfig, TemperatureModbusSettings
 from app.devices.base import BaseDevice
@@ -27,7 +27,7 @@ class TemperatureSensorDevice(BaseDevice):
     def __init__(self, settings: TemperatureModbusSettings) -> None:
         super().__init__(device_id="temperature-sensor", name="Temperature Sensor")
         self.settings = settings
-        self._instrument: minimalmodbus.Instrument | None = None
+        self._client: ModbusSerialClient | None = None
         self._lock = threading.Lock()
         self._reader_thread: threading.Thread | None = None
         self._stop_event = threading.Event()
@@ -51,46 +51,56 @@ class TemperatureSensorDevice(BaseDevice):
         self._stop_event.set()
         if self._reader_thread and self._reader_thread.is_alive():
             self._reader_thread.join(timeout=2)
-        self._close_instrument()
+        self._close_client()
         self._healthy = False
 
-    def _build_instrument(self) -> minimalmodbus.Instrument:
-        instrument = minimalmodbus.Instrument(self.settings.port, self.settings.slave_address)
-        instrument.serial.baudrate = self.settings.baudrate
-        instrument.serial.bytesize = self.settings.bytesize
-        instrument.serial.stopbits = self.settings.stopbits
-        instrument.serial.parity = self.settings.parity
-        instrument.serial.timeout = self.settings.timeout
-        instrument.mode = minimalmodbus.MODE_RTU
-        instrument.clear_buffers_before_each_transaction = True
-        return instrument
+    def _build_client(self) -> ModbusSerialClient:
+        return ModbusSerialClient(
+            port=self.settings.port,
+            baudrate=self.settings.baudrate,
+            bytesize=self.settings.bytesize,
+            stopbits=self.settings.stopbits,
+            parity=self.settings.parity,
+            timeout=self.settings.timeout,
+        )
 
-    def _ensure_instrument(self) -> minimalmodbus.Instrument:
-        if self._instrument is None:
-            self._instrument = self._build_instrument()
-        return self._instrument
+    def _ensure_client(self) -> ModbusSerialClient:
+        if self._client is None:
+            self._client = self._build_client()
+        return self._client
 
-    def _close_instrument(self) -> None:
-        if self._instrument is None:
+    def _close_client(self) -> None:
+        if self._client is None:
             return
         try:
-            self._instrument.serial.close()
+            self._client.close()
         except Exception:
             pass
-        self._instrument = None
+        self._client = None
 
-    def _read_register(self, register: int, decimals: int) -> float:
-        instrument = self._ensure_instrument()
-        return float(instrument.read_register(register, decimals, functioncode=3, signed=True))
+    def _read_register_block(self, start_address: int, count: int) -> list[int]:
+        client = self._ensure_client()
+        if not client.connect():
+            raise ConnectionError(f"Could not open Modbus serial port {self.settings.port}")
+        response = client.read_holding_registers(address=start_address, count=count)
+        if response.isError():
+            raise OSError(f"Modbus error response: {response}")
+        return list(response.registers)
 
     def _get_channel_values(self) -> dict[str, float]:
         values: dict[str, float] = {}
-        channels = self.settings.channels or []
+        channels = [channel for channel in self.settings.channels or [] if channel.enabled]
+        if not channels:
+            return values
+
+        start_address = min(channel.register for channel in channels)
+        end_address = max(channel.register for channel in channels)
+        registers = self._read_register_block(start_address, end_address - start_address + 1)
         for channel in channels:
-            if not channel.enabled:
-                continue
-            raw_value = self._read_register(channel.register, channel.decimals)
-            values[channel.name] = raw_value
+            raw_value = registers[channel.register - start_address]
+            if raw_value >= 32768:
+                raw_value -= 65536
+            values[channel.name] = raw_value / (10 ** channel.decimals)
         return values
 
     def _read_snapshot(self) -> TemperatureSnapshot:
@@ -145,5 +155,5 @@ class TemperatureSensorDevice(BaseDevice):
                 logger.warning("Temperature RS485 read failed, attempting reconnect: %s", exc)
                 self._healthy = False
                 self._last_error = str(exc)
-                self._close_instrument()
+                self._close_client()
                 time.sleep(self.settings.reconnect_delay_seconds)

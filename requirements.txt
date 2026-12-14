@@ -2,4 +2,5 @@ fastapi
 uvicorn
 tinytuya
 minimalmodbus
+pymodbus>=3.8,<4
 pyserial

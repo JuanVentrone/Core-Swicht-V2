@@ -3,7 +3,7 @@ import os
 import time
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Query
 
 from app.alarm_services import AlarmController
 from app.config import ModbusSettings
@@ -19,6 +19,7 @@ from app.device_manager import DeviceManager
 from app.devices.industrial_multimeter import IndustrialMultimeterDevice
 from app.devices.relay_controller import RelayControllerDevice
 from app.devices.temperature_sensor import TemperatureSensorDevice
+from app.event_logger import read_recent_events
 from app.voltage_protection import VoltageProtectionMonitor
 from app.schemas import (
     DevicesStatusResponse,
@@ -81,6 +82,12 @@ controller = relay_device.controller
 @app.get("/health")
 def health() -> dict:
     return {"status": "ok", "contactors_loaded": len(controller.contactors)}
+
+
+@app.get("/logs/events")
+def recent_events(limit: int = Query(default=10, ge=1, le=50)) -> dict:
+    events = read_recent_events(limit)
+    return {"events": events, "count": len(events)}
 
 
 @app.get("/heartbeat", response_model=HeartbeatResponse)

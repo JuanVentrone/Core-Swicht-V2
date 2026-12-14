@@ -72,6 +72,32 @@ Heartbeat extendido con uptime, estado de los buses RS485 y estado de protecció
 
 ---
 
+### `GET /logs/events`
+
+Devuelve los eventos de sistema más recientes registrados en `logs/system_events.log`, incluyendo fecha y hora, acción, motivo y detalles (por ejemplo, voltajes L1/L2/L3 cuando fueron guardados por una protección).
+
+**Parámetro opcional:** `limit` (1–50, por defecto 10).
+
+**Response `200 OK`**
+
+```json
+{
+  "count": 1,
+  "events": [
+    {
+      "timestamp": "2026-09-28 09:29:19 -0600",
+      "action": "OFF",
+      "reason": "LOW_VOLTAGE",
+      "details": {"L1": 210.0, "L2": 219.0, "L3": 218.0}
+    }
+  ]
+}
+```
+
+Los eventos que no registraron voltaje en sus detalles no permiten recuperar el voltaje histórico; en ese caso el cliente debe indicarlo como no registrado.
+
+---
+
 ### `GET /devices/status`
 
 Estado de salud de cada dispositivo registrado.

@@ -14,7 +14,6 @@ class TemperatureChannelConfigTest(unittest.TestCase):
 [MODBUS_TEMPERATURE]
 port = /dev/serial/by-path/test-port
 autobrate = 9600
-slave_address = 1
 baudrate = 9600
 bytesize = 8
 stopbits = 1

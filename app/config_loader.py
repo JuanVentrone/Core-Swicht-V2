@@ -132,7 +132,6 @@ def load_modbus_settings(
     sec = parser[section]
     return ModbusSettings(
         port=sec.get("port", fallback=default_port),
-        slave_address=sec.getint("slave_address", fallback=settings.slave_address),
         baudrate=sec.getint("baudrate", fallback=settings.baudrate),
         bytesize=sec.getint("bytesize", fallback=settings.bytesize),
         stopbits=sec.getint("stopbits", fallback=settings.stopbits),
@@ -238,7 +237,6 @@ def load_temperature_modbus_settings(
 
     return TemperatureModbusSettings(
         port=sec.get("port", fallback=default.port),
-        slave_address=sec.getint("slave_address", fallback=default.slave_address),
         baudrate=sec.getint("baudrate", fallback=default.baudrate),
         bytesize=sec.getint("bytesize", fallback=default.bytesize),
         stopbits=sec.getint("stopbits", fallback=default.stopbits),
